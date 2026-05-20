@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>北京打工人恋爱物语</title>
+<style>
+  /* ========== 基础 ========== */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Source Han Sans CN", sans-serif;
+    background: #05070d;
+    color: #d8e0ec;
+    display: flex; justify-content: center; align-items: center;
+  }
+  #game {
+    width: min(1100px, 100vw);
+    height: min(680px, 100vh);
+    background: #0a0f1c;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0, 200, 255, 0.08);
+    border: 1px solid #1a2436;
+  }
+
+  /* ========== 顶部状态栏（极简、深色、冷色高光） ========== */
+  #statusBar {
+    position: absolute; top: 0; left: 0; right: 0; height: 38px;
+    background: linear-gradient(180deg, rgba(8,12,22,0.95), rgba(8,12,22,0.7));
+    border-bottom: 1px solid #1a2436;
+    display: flex; align-items: center;
+    padding: 0 16px; gap: 18px;
+    font-size: 12px; letter-spacing: 1px;
+    color: #8da3c0;
+    z-index: 30;
+  }
+  .stat { display: flex; align-items: center; gap: 6px; }
+  .stat-label { color: #5a7090; font-size: 11px; }
+  .stat-val { color: #d8e0ec; font-weight: 600; }
+  .gauge {
+    width: 48px; height: 4px; background: #1a2436;
+    position: relative; overflow: hidden;
+  }
+  .gauge-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00d9ff, #00b4d8);
+    box-shadow: 0 0 6px #00d9ff;
+    transition: width 0.4s ease;
+  }
+  .gauge-fill.warn { background: linear-gradient(90deg, #ffb700, #ff6b00); box-shadow: 0 0 6px #ff8800; }
+  .gauge-fill.danger { background: linear-gradient(90deg, #ff3850, #c62828); box-shadow: 0 0 6px #ff3850; }
+  .aff-tag {
+    background: rgba(255, 56, 80, 0.12);
+    border: 1px solid rgba(255, 56, 80, 0.4);
+    padding: 2px 8px;
+    color: #ff8da0;
+    font-size: 11px;
+  }
+
+  /* ========== 媒体区（占大部分屏幕，预留给视频/CG） ========== */
+  #mediaArea {
+    position: absolute;
+    top: 38px; left: 0; right: 0; bottom: 220px;
+    background: #000;
+    overflow: hidden;
+  }
+  /* ========= ▼▼▼ 媒体替换说明 ▼▼▼ =========
+     #mediaSlot 是预留给「视频 / CG / 动画」的容器。
+     当前用 CSS 渐变 + SVG 立绘做占位。
+     未来集成时：
+       - 视频：在此插入 <video src="xxx.mp4" autoplay loop muted>
+       - 静态 CG：插入 <img src="xxx.jpg">
+       - Live2D：挂载 canvas
+     代码里 setMedia(key) 函数集中管理这一切。
+     ========= ▲▲▲ ========= */
+  #mediaSlot {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    transition: opacity 0.5s;
+  }
+  /* 边缘渐隐让画面融入界面 */
+  #mediaSlot::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 60%, rgba(10,15,28,0.9) 100%),
+                linear-gradient(90deg, rgba(10,15,28,0.5) 0%, transparent 15%, transparent 85%, rgba(10,15,28,0.5) 100%);
+    pointer-events: none;
+  }
+  /* 立绘容器（视频接入后可以隐藏） */
+  #portraitWrap {
+    position: absolute; bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 360px; height: 480px;
+    display: none;
+    z-index: 5;
+    filter: drop-shadow(0 0 30px rgba(0, 200, 255, 0.15));
+  }
+  #portraitWrap.show { display: block; animation: portraitIn 0.4s ease-out; }
+  @keyframes portraitIn {
+    from { opacity: 0; transform: translate(-50%, 16px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+  /* 场景标题（左上角，电影感） */
+  #sceneLabel {
+    position: absolute; top: 16px; left: 20px;
+    font-size: 11px; letter-spacing: 4px;
+    color: #00d9ff; text-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
+    z-index: 10;
+    border-left: 2px solid #00d9ff;
+    padding-left: 8px;
+    text-transform: uppercase;
+  }
+  #sceneLabel .sub {
+    display: block; font-size: 14px; color: #d8e0ec;
+    letter-spacing: 2px; margin-top: 2px;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+  }
+
+  /* ========== 对话框（底部，galgame 经典样式） ========== */
+  #dialogBox {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 220px;
+    background: linear-gradient(180deg, rgba(10,15,28,0.4) 0%, rgba(10,15,28,0.95) 30%);
+    border-top: 1px solid #1a2436;
+    padding: 24px 32px 16px;
+    z-index: 20;
+  }
+  #nameTag {
+    position: absolute; top: -14px; left: 28px;
+    background: #0a0f1c;
+    border: 1px solid #00d9ff;
+    color: #00d9ff;
+    padding: 4px 16px;
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 4px rgba(0, 217, 255, 0.6);
+    /* 切角效果 */
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    min-width: 80px;
+    text-align: center;
+    display: none;
+  }
+  #nameTag.show { display: inline-block; }
+  #nameTag.crimson { border-color: #ff3850; color: #ff8da0; text-shadow: 0 0 4px rgba(255, 56, 80, 0.6); }
+  #dialogText {
+    color: #d8e0ec;
+    font-size: 15px;
+    line-height: 1.9;
+    min-height: 60px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    white-space: pre-wrap;
+  }
+
+  /* ========== 选项（锐利、切角、冷色） ========== */
+  #choices {
+    position: absolute;
+    bottom: 20px; right: 32px;
+    display: flex; flex-direction: column;
+    gap: 6px; align-items: flex-end;
+    max-width: 60%;
+  }
+  .choice {
+    background: rgba(20, 30, 50, 0.85);
+    border: 1px solid #2a4060;
+    color: #c8d5e8;
+    padding: 8px 18px;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 1px;
+    transition: all 0.15s;
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    text-align: left;
+    min-width: 200px;
+    position: relative;
+  }
+  .choice:hover {
+    background: linear-gradient(90deg, rgba(0, 217, 255, 0.15), rgba(0, 217, 255, 0.3));
+    border-color: #00d9ff;
+    color: #fff;
+    box-shadow: 0 0 12px rgba(0, 217, 255, 0.4);
+    transform: translateX(-4px);
+  }
+  .choice:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  .choice .cost {
+    color: #ff8da0;
+    font-size: 11px;
+    margin-left: 10px;
+    letter-spacing: 0.5px;
+  }
+  .choice:hover .cost { color: #fff; }
+
+  /* ========== 飘字提示 ========== */
+  .floater {
+    position: absolute;
+    top: 50px; right: 20px;
+    background: rgba(10, 15, 28, 0.95);
+    border-left: 3px solid #00d9ff;
+    padding: 6px 14px;
+    font-size: 12px;
+    color: #d8e0ec;
+    letter-spacing: 1px;
+    animation: floatIn 2.5s ease-out forwards;
+    z-index: 40;
+    pointer-events: none;
+    text-shadow: 0 0 4px rgba(0, 217, 255, 0.4);
+  }
+  .floater.crimson { border-color: #ff3850; text-shadow: 0 0 4px rgba(255, 56, 80, 0.4); }
+  .floater.gold { border-color: #ffb700; text-shadow: 0 0 4px rgba(255, 183, 0, 0.4); }
+  @keyframes floatIn {
+    0% { opacity: 0; transform: translateX(20px); }
+    10%, 80% { opacity: 1; transform: translateX(0); }
+    100% { opacity: 0; transform: translateY(-12px); }
+  }
+
+  /* ========== 启动屏 ========== */
+  #titleScreen {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, #1a2438 0%, #05070d 70%);
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    z-index: 100;
+    text-align: center;
+  }
+  #titleScreen h1 {
+    font-size: 48px;
+    letter-spacing: 8px;
+    color: #fff;
+    font-weight: 300;
+    text-shadow: 0 0 20px rgba(0, 217, 255, 0.5), 0 0 4px #fff;
+    margin-bottom: 8px;
+  }
+  #titleScreen .subtitle {
+    color: #00d9ff;
+    letter-spacing: 12px;
+    font-size: 12px;
+    margin-bottom: 40px;
+    text-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
+  }
+  #titleScreen .quote {
+    color: #8da3c0;
+    font-size: 13px;
+    line-height: 2;
+    max-width: 520px;
+    margin-bottom: 40px;
+    letter-spacing: 1px;
+  }
+  #titleScreen button {
+    background: transparent;
+    border: 1px solid #00d9ff;
+    color: #00d9ff;
+    padding: 12px 50px;
+    font-size: 14px;
+    letter-spacing: 6px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    text-shadow: 0 0 8px rgba(0, 217, 255, 0.6);
+  }
+  #titleScreen button:hover {
+    background: rgba(0, 217, 255, 0.15);
+    box-shadow: 0 0 16px rgba(0, 217, 255, 0.4);
+  }
+  #titleScreen .footer {
+    position: absolute; bottom: 24px;
+    color: #3a5070; font-size: 10px; letter-spacing: 3px;
+  }
+
+  /* ========== 弹窗 ========== */
+  #modal {
+    position: absolute; inset: 0;
+    background: rgba(5, 7, 13, 0.92);
+    display: none;
+    justify-content: center; align-items: center;
+    z-index: 200;
+  }
+  #modalContent {
+    background: #0a0f1c;
+    border: 1px solid #00d9ff;
+    padding: 36px 48px;
+    max-width: 600px;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(0, 217, 255, 0.2);
+    clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+  }
+  #modalContent h2 {
+    color: #00d9ff; margin-bottom: 16px;
+    letter-spacing: 4px; font-weight: 400;
+    text-shadow: 0 0 12px rgba(0, 217, 255, 0.5);
+  }
+  #modalContent h2.crimson { color: #ff3850; text-shadow: 0 0 12px rgba(255, 56, 80, 0.5); }
+  #modalContent p {
+    color: #c8d5e8; line-height: 1.9; margin-bottom: 20px;
+    font-size: 14px; letter-spacing: 1px;
+  }
+  #modalContent small {
+    color: #5a7090; font-size: 11px; letter-spacing: 1px;
+  }
+  #modalContent button {
+    background: transparent;
+    border: 1px solid #00d9ff;
+    color: #00d9ff;
+    padding: 10px 32px;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 4px;
+    margin-top: 12px;
+  }
+  #modalContent button:hover {
+    background: rgba(0, 217, 255, 0.15);
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="statusBar"></div>
+
+  <div id="mediaArea">
+    <div id="mediaSlot"></div>
+    <div id="sceneLabel"></div>
+    <!-- 立绘容器（视频/CG 接入后可隐藏） -->
+    <svg id="portraitWrap" viewBox="0 0 200 280" preserveAspectRatio="xMidYMax meet"></svg>
+  </div>
+
+  <div id="dialogBox">
+    <span id="nameTag"></span>
+    <div id="dialogText"></div>
+    <div id="choices"></div>
+  </div>
+
+  <div id="modal"><div id="modalContent"></div></div>
+
+  <div id="titleScreen">
+    <h1>北京打工人恋爱物语</h1>
+    <div class="subtitle">BEIJING · DAGONGREN · LOVE STORY</div>
+    <div class="quote">
+      月薪三百，住六环外。<br>
+      地铁是奢侈，步行是修行。<br>
+      在这座 21 万平方公里的钢铁森林里，<br>
+      你能遇见，并留住，一个人吗？
+    </div>
+    <button onclick="startGame()">PRESS START</button>
+    <div class="footer">DEMO v0.2 · CHAPTER ONE</div>
+  </div>
+</div>
+
+<script>
+// ============ 游戏状态 ============
+const S = {
+  day: 1, weekday: 1, period: 0,
+  money: 10, energy: 80, hunger: 30, spirit: 70, image: 80,
+  art: 0, street: 0, ambition: 0, zen: 0,
+  cheapShame: 0, timeDebt: 0,
+  linAff: 0, linMet: false, linStage: 0,
+  daliAff: 0, daliMet: false, daliStage: 0,
+  luAff: 0, luMet: false, luStage: 0,
+  flags: {},
+  ended: false,
+};
+
+const PERIOD_NAME = ['MORNING', 'NOON', 'AFTERNOON', 'EVENING', 'LATE NIGHT'];
+const PERIOD_CN = ['早晨', '中午', '下午', '晚上', '深夜'];
+const WEEKDAY_NAME = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+// ============ 立绘（SVG，二次元锐利风） ============
+// 设计原则：眼睛大但眼神有力（非萌系），冷色系，线条干净
+const PORTRAITS = {
+  // 林清禾：北大文艺系 / 长直紫发 / 白衬衫 / 安静
+  lin: `
+    <defs>
+      <linearGradient id="hL" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#3d2960"/><stop offset="1" stop-color="#6a4d9c"/>
+      </linearGradient>
+      <linearGradient id="sL" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#f0f4fb"/><stop offset="1" stop-color="#c0cce0"/>
+      </linearGradient>
+    </defs>
+    <path d="M55 230 Q55 185 100 178 Q145 185 145 230 L155 290 L45 290 Z" fill="url(#sL)" stroke="#5a7090" stroke-width="1"/>
+    <path d="M85 175 L85 192 L115 192 L115 175 Z" fill="#f3d5c0"/>
+    <ellipse cx="100" cy="135" rx="38" ry="46" fill="#f3d5c0"/>
+    <!-- 长直发后面 -->
+    <path d="M50 130 Q50 75 100 65 Q150 75 150 135 L150 230 Q130 220 100 218 Q70 220 50 230 Z" fill="url(#hL)"/>
+    <ellipse cx="100" cy="138" rx="36" ry="44" fill="#f3d5c0"/>
+    <!-- 顺直刘海，遮一只眼那种感觉的紫色 -->
+    <path d="M62 108 Q80 70 100 68 Q120 70 138 110 L132 130 Q120 110 105 112 Q92 110 78 118 Q70 116 62 108 Z" fill="url(#hL)"/>
+    <!-- 侧发顺垂 -->
+    <path d="M58 120 Q53 170 60 220 L72 220 Q66 170 72 120 Z" fill="url(#hL)"/>
+    <path d="M142 120 Q147 170 140 220 L128 220 Q134 170 128 120 Z" fill="url(#hL)"/>
+    <!-- 眼睛（细长，沉静） -->
+    <path d="M76 138 L94 136 L94 144 L76 146 Z" fill="white"/>
+    <path d="M106 136 L124 138 L124 146 L106 144 Z" fill="white"/>
+    <ellipse cx="85" cy="141" rx="5" ry="6" fill="#5a3a9c"/>
+    <ellipse cx="115" cy="141" rx="5" ry="6" fill="#5a3a9c"/>
+    <circle cx="86" cy="139" r="1.8" fill="white"/>
+    <circle cx="116" cy="139" r="1.8" fill="white"/>
+    <path d="M75 135 L94 132" stroke="#2a1a40" stroke-width="2.2" fill="none"/>
+    <path d="M106 132 L125 135" stroke="#2a1a40" stroke-width="2.2" fill="none"/>
+    <path d="M77 127 Q85 124 92 127" stroke="#3d2960" stroke-width="1.5" fill="none"/>
+    <path d="M108 127 Q115 124 123 127" stroke="#3d2960" stroke-width="1.5" fill="none"/>
+    <path d="M96 160 Q100 162 104 160" stroke="#a8454f" stroke-width="1.4" fill="none"/>
+    <ellipse cx="78" cy="155" rx="5" ry="2.5" fill="#e89090" opacity="0.35"/>
+    <ellipse cx="122" cy="155" rx="5" ry="2.5" fill="#e89090" opacity="0.35"/>
+  `,
+  // 大丽：短发 / 红围裙 / 笑意 / 烟火气
+  dali: `
+    <defs>
+      <linearGradient id="hD" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#2a1d15"/><stop offset="1" stop-color="#5a3d2a"/>
+      </linearGradient>
+      <linearGradient id="sD" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#d04030"/><stop offset="1" stop-color="#8a2a1c"/>
+      </linearGradient>
+    </defs>
+    <path d="M55 230 Q55 185 100 178 Q145 185 145 230 L155 290 L45 290 Z" fill="url(#sD)" stroke="#5a1a10" stroke-width="1"/>
+    <rect x="80" y="200" width="40" height="90" fill="#f0e8d8" opacity="0.9"/>
+    <rect x="80" y="200" width="40" height="3" fill="#8a2a1c"/>
+    <path d="M85 175 L85 192 L115 192 L115 175 Z" fill="#f5d5b8"/>
+    <ellipse cx="100" cy="135" rx="38" ry="46" fill="#f5d5b8"/>
+    <!-- 短发，俏皮 -->
+    <path d="M58 132 Q58 78 100 68 Q142 78 142 132 L142 168 L132 168 L132 150 L68 150 L68 168 L58 168 Z" fill="url(#hD)"/>
+    <ellipse cx="100" cy="138" rx="36" ry="44" fill="#f5d5b8"/>
+    <!-- 偏分刘海，活泼 -->
+    <path d="M62 110 Q72 75 92 70 Q120 72 138 112 Q120 96 100 100 Q85 96 75 108 Q68 104 62 110 Z" fill="url(#hD)"/>
+    <!-- 耳后碎发 -->
+    <path d="M58 130 Q56 148 64 158 L70 158 L70 130 Z" fill="url(#hD)"/>
+    <path d="M142 130 Q144 148 136 158 L130 158 L130 130 Z" fill="url(#hD)"/>
+    <!-- 眼睛（圆但锐，含笑） -->
+    <ellipse cx="85" cy="140" rx="6.5" ry="7.5" fill="white"/>
+    <ellipse cx="115" cy="140" rx="6.5" ry="7.5" fill="white"/>
+    <ellipse cx="85" cy="141" rx="5" ry="6" fill="#3d2814"/>
+    <ellipse cx="115" cy="141" rx="5" ry="6" fill="#3d2814"/>
+    <circle cx="86.5" cy="139" r="2" fill="white"/>
+    <circle cx="116.5" cy="139" r="2" fill="white"/>
+    <path d="M77 134 Q85 130 93 134" stroke="#1a1008" stroke-width="2.2" fill="none"/>
+    <path d="M107 134 Q115 130 123 134" stroke="#1a1008" stroke-width="2.2" fill="none"/>
+    <path d="M77 126 Q86 122 93 126" stroke="#2a1d15" stroke-width="2" fill="none"/>
+    <path d="M107 126 Q114 122 123 126" stroke="#2a1d15" stroke-width="2" fill="none"/>
+    <path d="M92 158 Q100 166 108 158" stroke="#a8454f" stroke-width="2" fill="#d04050"/>
+    <ellipse cx="78" cy="154" rx="6" ry="3" fill="#e89080" opacity="0.55"/>
+    <ellipse cx="122" cy="154" rx="6" ry="3" fill="#e89080" opacity="0.55"/>
+  `,
+  // 陆总：御姐 / 长卷发深棕 / 黑西装 / 锐眼神
+  lu: `
+    <defs>
+      <linearGradient id="hLu" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#1a0d0a"/><stop offset="1" stop-color="#3d2418"/>
+      </linearGradient>
+      <linearGradient id="sLu" x1="0" x2="0" y1="0" y2="1">
+        <stop offset="0" stop-color="#0a0a14"/><stop offset="1" stop-color="#1a1a2a"/>
+      </linearGradient>
+    </defs>
+    <!-- 西装 -->
+    <path d="M50 230 Q50 180 100 175 Q150 180 150 230 L160 290 L40 290 Z" fill="url(#sLu)" stroke="#000" stroke-width="1"/>
+    <!-- 西装领口 V -->
+    <path d="M85 180 L100 220 L115 180 L115 195 L100 230 L85 195 Z" fill="#000"/>
+    <!-- 衬衫领 -->
+    <path d="M90 180 L100 200 L110 180 Z" fill="#f0f4fb"/>
+    <!-- 红色项链点缀 -->
+    <circle cx="100" cy="200" r="2" fill="#ff3850"/>
+    <path d="M85 175 L85 190 L115 190 L115 175 Z" fill="#ead0b5"/>
+    <ellipse cx="100" cy="133" rx="38" ry="46" fill="#ead0b5"/>
+    <!-- 长卷发后面 -->
+    <path d="M48 130 Q48 72 100 62 Q152 72 152 135 L150 240 Q145 232 140 235 Q138 250 132 248 Q140 218 138 200 L62 200 Q60 218 68 248 Q62 250 60 235 Q55 232 50 240 Z" fill="url(#hLu)"/>
+    <ellipse cx="100" cy="136" rx="36" ry="44" fill="#ead0b5"/>
+    <!-- 中分卷发 -->
+    <path d="M60 105 Q72 65 100 60 Q128 65 140 105 Q132 88 118 92 Q110 78 100 78 Q90 78 82 92 Q68 88 60 105 Z" fill="url(#hLu)"/>
+    <!-- 卷曲 -->
+    <path d="M58 120 Q50 165 56 200 Q60 192 65 200 Q62 165 70 130 Z" fill="url(#hLu)"/>
+    <path d="M142 120 Q150 165 144 200 Q140 192 135 200 Q138 165 130 130 Z" fill="url(#hLu)"/>
+    <!-- 眼睛（细长锐利，凤眼） -->
+    <path d="M74 138 L94 134 L96 142 L74 145 Z" fill="white"/>
+    <path d="M104 134 L124 138 L126 145 L104 142 Z" fill="white"/>
+    <ellipse cx="85" cy="140" rx="4.5" ry="5.5" fill="#5a3d20"/>
+    <ellipse cx="115" cy="140" rx="4.5" ry="5.5" fill="#5a3d20"/>
+    <circle cx="86.5" cy="138.5" r="1.5" fill="#fff"/>
+    <circle cx="116.5" cy="138.5" r="1.5" fill="#fff"/>
+    <!-- 上眼线特别黑特别锐 -->
+    <path d="M72 134 L96 130" stroke="#000" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+    <path d="M104 130 L128 134" stroke="#000" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+    <!-- 眉（精修，挑） -->
+    <path d="M75 122 L94 118 L94 121" stroke="#1a0d0a" stroke-width="2" fill="#1a0d0a"/>
+    <path d="M106 118 L125 122 L106 121" stroke="#1a0d0a" stroke-width="2" fill="#1a0d0a"/>
+    <!-- 红唇 -->
+    <path d="M92 158 Q100 162 108 158 Q100 165 92 158" fill="#d04050"/>
+    <path d="M92 158 Q100 156 108 158" stroke="#a8252f" stroke-width="0.8" fill="none"/>
+  `,
+};
+
+// ============ 场景背景（CSS 渐变，未来替换为视频/图片） ============
+const SCENES = {
+  // key: { label, sub, bg }
+  home:    { label: 'LOCATION 01', sub: '出租屋 · 六环外', bg: 'linear-gradient(180deg, #1a1a24 0%, #0a0a14 70%, #000 100%)' },
+  subway:  { label: 'LOCATION 02', sub: '13号线 · 早高峰', bg: 'linear-gradient(180deg, #2a3040 0%, #1a2030 60%, #0a1020 100%)' },
+  office:  { label: 'LOCATION 03', sub: '国贸 · 写字楼', bg: 'linear-gradient(180deg, #3a4a60 0%, #1a2840 60%, #0a1428 100%)' },
+  store:   { label: 'LOCATION 04', sub: '便利店 · 夜班灯下', bg: 'linear-gradient(180deg, #3a2810 0%, #2a1808 60%, #1a0c04 100%)' },
+  yhy:     { label: 'LOCATION 05', sub: '颐和园 · 昆明湖畔', bg: 'linear-gradient(180deg, #2a3050 0%, #1a4060 50%, #0a3848 100%)' },
+  street:  { label: 'LOCATION 06', sub: '城中村 · 夜', bg: 'linear-gradient(180deg, #1a2030 0%, #0a1020 60%, #000 100%)' },
+  cafe:    { label: 'LOCATION 07', sub: 'CBD · 高层咖啡厅', bg: 'linear-gradient(180deg, #2a2030 0%, #1a1428 60%, #0a0a18 100%)' },
+};
+
+// ============ DOM ============
+const $ = id => document.getElementById(id);
+const nameTag = $('nameTag'), dialogText = $('dialogText');
+const choicesEl = $('choices'), portraitEl = $('portraitWrap');
+const mediaSlot = $('mediaSlot'), sceneLabel = $('sceneLabel');
+
+// ============ 状态栏渲染 ============
+function gauge(v, max=100) {
+  let cls = '';
+  if (v < 20) cls = 'danger';
+  else if (v < 40) cls = 'warn';
+  return `<span class="gauge"><span class="gauge-fill ${cls}" style="width:${(v/max)*100}%"></span></span>`;
+}
+function updateStatus() {
+  $('statusBar').innerHTML = `
+    <span class="stat"><span class="stat-label">DAY</span><span class="stat-val">${String(S.day).padStart(2,'0')}/30</span></span>
+    <span class="stat"><span class="stat-label">${WEEKDAY_NAME[S.weekday]}</span><span class="stat-val">${PERIOD_CN[S.period]}</span></span>
+    <span class="stat"><span class="stat-label">¥</span><span class="stat-val">${S.money}</span></span>
+    <span class="stat"><span class="stat-label">体力</span>${gauge(S.energy)}</span>
+    <span class="stat"><span class="stat-label">饱腹</span>${gauge(100-S.hunger)}</span>
+    <span class="stat"><span class="stat-label">精神</span>${gauge(S.spirit)}</span>
+    <span class="stat"><span class="stat-label">形象</span>${gauge(S.image)}</span>
+    ${S.linMet ? `<span class="aff-tag">林清禾 ${S.linAff}</span>` : ''}
+    ${S.daliMet ? `<span class="aff-tag">大丽 ${S.daliAff}</span>` : ''}
+    ${S.luMet ? `<span class="aff-tag">陆总 ${S.luAff}</span>` : ''}
+  `;
+}
+
+// ============ 媒体切换（未来在这里接入视频/CG） ============
+function setMedia(sceneKey) {
+  const s = SCENES[sceneKey] || SCENES.home;
+  mediaSlot.style.background = s.bg;
+  sceneLabel.innerHTML = `${s.label}<span class="sub">${s.sub}</span>`;
+  /* ▼ 集成视频/CG 时把上面 background 替换为如下: ▼
+     mediaSlot.innerHTML = `<video src="assets/videos/${sceneKey}.mp4" autoplay loop muted style="width:100%;height:100%;object-fit:cover"></video>`;
+     或：
+     mediaSlot.innerHTML = `<img src="assets/cg/${sceneKey}.jpg" style="width:100%;height:100%;object-fit:cover">`;
+  */
+}
+
+// ============ 立绘切换 ============
+function showPortrait(key) {
+  if (!key || !PORTRAITS[key]) {
+    portraitEl.classList.remove('show');
+    return;
+  }
+  portraitEl.innerHTML = PORTRAITS[key];
+  portraitEl.classList.add('show');
+}
+
+// ============ 飘字 ============
+function flash(msg, type='cyan') {
+  const f = document.createElement('div');
+  f.className = 'floater ' + (type === 'crimson' ? 'crimson' : type === 'gold' ? 'gold' : '');
+  f.textContent = msg;
+  $('mediaArea').appendChild(f);
+  setTimeout(() => f.remove(), 2500);
+}
+
+// ============ 数值变化 ============
+function delta(changes) {
+  const msgs = [];
+  for (const k in changes) {
+    const v = changes[k];
+    if (k === 'money') { S.money += v; msgs.push([`金钱 ${v>0?'+':''}${v}`, v>0?'cyan':'crimson']); }
+    else if (k === 'energy') { S.energy = clamp(S.energy+v); msgs.push([`体力 ${v>0?'+':''}${v}`, v>0?'cyan':'crimson']); }
+    else if (k === 'hunger') { S.hunger = clamp(S.hunger+v); msgs.push([v<0?`充饥 ${Math.abs(v)}`:`饥饿 +${v}`, v<0?'cyan':'crimson']); }
+    else if (k === 'spirit') { S.spirit = clamp(S.spirit+v); msgs.push([`精神 ${v>0?'+':''}${v}`, v>0?'cyan':'crimson']); }
+    else if (k === 'image') { S.image = clamp(S.image+v); msgs.push([`形象 ${v>0?'+':''}${v}`, v>0?'cyan':'crimson']); }
+    else if (k === 'art') { S.art += v; msgs.push([`文艺 +${v}`, 'gold']); }
+    else if (k === 'street') { S.street += v; msgs.push([`市井 +${v}`, 'gold']); }
+    else if (k === 'ambition') { S.ambition += v; msgs.push([`上进 +${v}`, 'gold']); }
+    else if (k === 'zen') { S.zen += v; msgs.push([`佛系 +${v}`, 'gold']); }
+    else if (k === 'lin') { S.linAff += v; msgs.push([`林清禾 ${v>0?'+':''}${v}`, 'crimson']); }
+    else if (k === 'dali') { S.daliAff += v; msgs.push([`大丽 ${v>0?'+':''}${v}`, 'crimson']); }
+    else if (k === 'lu') { S.luAff += v; msgs.push([`陆总 ${v>0?'+':''}${v}`, 'crimson']); }
+    else if (k === 'cheap') { S.cheapShame += v; }
+    else if (k === 'debt') { S.timeDebt += v; }
+  }
+  msgs.forEach(([m, t], i) => setTimeout(() => flash(m, t), i*180));
+  updateStatus();
+}
+function clamp(v, min=0, max=100) { return Math.max(min, Math.min(max, v)); }
+
+// ============ 对话 ============
+function say(speaker, text, choices, opts={}) {
+  if (speaker) {
+    nameTag.textContent = speaker;
+    nameTag.classList.add('show');
+    nameTag.classList.toggle('crimson', opts.crimson || false);
+  } else {
+    nameTag.classList.remove('show');
+  }
+  dialogText.textContent = text;
+  choicesEl.innerHTML = '';
+  (choices || [{text: '继续 ▶', next: null}]).forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice';
+    btn.innerHTML = c.text + (c.cost ? `<span class="cost">${c.cost}</span>` : '');
+    if (c.disabled) btn.disabled = true;
+    btn.onclick = () => {
+      if (c.effect) delta(c.effect);
+      setTimeout(() => {
+        if (typeof c.next === 'function') c.next();
+        else nextPeriod();
+      }, c.effect ? 350 : 0);
+    };
+    choicesEl.appendChild(btn);
+  });
+}
+
+// ============ 时间推进 ============
+function nextPeriod() {
+  showPortrait(null);
+  S.period++;
+  S.hunger = Math.min(100, S.hunger + 7);
+  if (S.period >= 5) {
+    S.period = 0;
+    S.day++;
+    S.weekday = S.weekday >= 7 ? 1 : S.weekday + 1;
+    S.energy = Math.min(100, S.energy + 50);
+    S.hunger = Math.max(0, S.hunger - 10);
+    S.image = Math.min(100, S.image + 30);
+    // 清除单日 flag
+    delete S.flags.tonightOT;
+    delete S.flags.skippedWork;
+    delete S.flags.todayYhyDone;
+    delete S.flags.todaySubwayLu;
+  }
+  if (S.day === 1 && S.period === 0 && !S.flags.paid) {
+    S.flags.paid = true;
+    delta({money: 300});
+  }
+  // 时间债积累过多 → 强制猝死警告
+  if (S.timeDebt >= 10 && !S.flags.warnedDebt) {
+    S.flags.warnedDebt = true;
+    modal('⚠ 时间债警告', '你已经连续高强度加班。<br>身体在抗议。<br>下次再透支就要进医院了。', () => { closeModal(); router(); });
+    S.timeDebt = 5;
+    return;
+  }
+  if (S.day > 30) return endGame();
+  checkGameOver();
+  if (S.ended) return;
+  router();
+}
+
+function checkGameOver() {
+  if (S.hunger >= 100) return gameOver('☠ FOOD OUT', '你太久没好好吃饭。<br>第 ' + S.day + ' 天，倒在了出租屋。<br>北京没有给你温柔。');
+  if (S.energy <= 0) return gameOver('☠ ENERGY OUT', '体力透支猝倒在地铁口。<br>这就是 996 的代价。');
+  if (S.spirit <= 0) return gameOver('☠ BURNOUT', '精神崩溃。<br>你买了一张回老家的硬座票，<br>没跟任何人告别。');
+  if (S.money < 0) return gameOver('☠ BROKE', '欠款无法偿还。<br>房东把你的行李扔到了楼道里。');
+}
+function gameOver(t, b) { S.ended = true; modal(t, b, restart, true); }
+
+const isWorkday = () => S.weekday <= 5;
+
+// ============ 主路由 ============
+function router() {
+  updateStatus();
+  if (S.period === 0) morningScene();
+  else if (S.period === 1) noonScene();
+  else if (S.period === 2) afternoonScene();
+  else if (S.period === 3) eveningScene();
+  else if (S.period === 4) nightScene();
+}
+
+// ============ 早晨 ============
+function morningScene() {
+  setMedia('home');
+  if (isWorkday()) {
+    say('', `第 ${S.day} 天 · ${WEEKDAY_NAME[S.weekday]}。\n二手闹钟在五点五十响起。窗外天没亮。\n国贸离这儿四十公里。该出门了。`, [
+      { text: '挤地铁去', cost: '¥6 体力-15', effect: {money:-6, energy:-15}, next: () => goWork('subway') },
+      { text: '骑共享单车 + 地铁', cost: '¥4 体力-25 形象-10', effect: {money:-4, energy:-25, image:-10, cheap:1}, next: () => goWork('mix') },
+      { text: '走到最近地铁口再坐', cost: '¥4 体力-30', effect: {money:-4, energy:-30, cheap:2}, next: () => goWork('walk') },
+      { text: '请假在家', cost: '扣 ¥50 工资', effect: {money:-50, energy:10, spirit:10, zen:1}, next: () => stayHomeMorning() },
+    ]);
+  } else {
+    say('', `第 ${S.day} 天 · ${WEEKDAY_NAME[S.weekday]}。\n难得的休息日。你躺着看天花板上的水渍。\n要做点什么吗？`, [
+      { text: '去颐和园转转', cost: '¥4 体力-15', effect: {money:-4, energy:-15}, next: () => yhyScene() },
+      { text: '便利店买早饭', cost: '¥5', effect: {money:-5, hunger:-20}, next: () => storeScene() },
+      { text: '宅着', cost: '佛系+1', effect: {spirit:5, zen:1}, next: () => nextPeriod() },
+    ]);
+  }
+}
+
+function goWork(mode) {
+  setMedia('subway');
+  let text = '';
+  if (mode === 'subway') text = '13号线挤得像沙丁鱼罐头。\n你的脸贴在玻璃门上，一动不能动。';
+  else if (mode === 'mix') text = '骑车骑到通州那个共享单车坟场。\n汗黏在衬衫上，但省了 2 块钱。';
+  else text = '从家走到最近的地铁口要 50 分钟。\n你听完了三集播客，腿不是自己的了。';
+  // 陆总相遇判定：地铁通勤 + 还没遇见过
+  if ((mode === 'subway' || mode === 'mix') && !S.luMet && S.day >= 3 && Math.random() < 0.6) {
+    say('', text, [{ text: '继续 ▶', next: () => luMeetSubway() }]);
+    return;
+  }
+  say('', text + '\n\n终于到了公司楼下。', [{ text: '打卡上班 ▶', next: () => nextPeriod() }]);
+}
+
+function stayHomeMorning() {
+  S.flags.skippedWork = true;
+  say('', '关掉闹钟，翻了个身。\n阳光从窗帘缝里钻进来，照在地上一只蚂蚁身上。\n这一刻好像也不错。', [{text:'继续 ▶', next: nextPeriod}]);
+}
+
+// ============ 中午 ============
+function noonScene() {
+  if (S.flags.skippedWork && isWorkday()) {
+    setMedia('home');
+    say('', '你在家。胡乱翻了翻冰箱。', [
+      { text: '泡袋方便面', cost: '¥3', effect: {money:-3, hunger:-30, spirit:-3}, next: nextPeriod },
+      { text: '点份外卖', cost: '¥20', effect: {money:-20, hunger:-45, spirit:5}, next: nextPeriod },
+      { text: '不吃了', cost: '饥饿+', effect: {hunger:5, zen:1}, next: nextPeriod },
+    ]);
+    return;
+  }
+  if (!isWorkday()) {
+    setMedia('store');
+    say('', '中午了，得吃点东西。', [
+      { text: '便利店饭团', cost: '¥8', effect: {money:-8, hunger:-30}, next: () => maybeMeetDali() },
+      { text: '楼下沙县小吃', cost: '¥15', effect: {money:-15, hunger:-50, spirit:5}, next: nextPeriod },
+      { text: '不吃了', cost: '饥饿+10', effect: {hunger:10}, next: nextPeriod },
+    ]);
+    return;
+  }
+  setMedia('office');
+  // 陆总中期事件：在公司楼下偶遇
+  if (S.luMet && S.luAff >= 8 && !S.flags.luLunchDone && Math.random() < 0.5) {
+    return luLunchEncounter();
+  }
+  say('', '公司楼下小吃街。\n同事都在排队。', [
+    { text: '食堂（难吃但便宜）', cost: '¥8', effect: {money:-8, hunger:-30, cheap:1}, next: nextPeriod },
+    { text: '外卖（安稳坐着吃）', cost: '¥18', effect: {money:-18, hunger:-45, spirit:3}, next: nextPeriod },
+    { text: '楼下面馆（奢侈一下）', cost: '¥25', effect: {money:-25, hunger:-55, spirit:8}, next: nextPeriod },
+    { text: '不吃，省钱', cost: '饥饿+15', effect: {hunger:15, cheap:2, zen:1}, next: nextPeriod },
+  ]);
+}
+
+// ============ 下午 ============
+function afternoonScene() {
+  if (S.flags.skippedWork && isWorkday()) {
+    setMedia('home');
+    say('', '下午继续躺着。\n手机推送：颐和园今天人少。\n但你没钱。', [
+      { text: '咬牙出门', cost: '¥4 体力-20', effect: {money:-4, energy:-20}, next: yhyScene },
+      { text: '继续躺平', effect: {zen:2, spirit:5}, next: nextPeriod },
+    ]);
+    return;
+  }
+  if (!isWorkday()) {
+    setMedia('yhy');
+    say('', '休息日的下午，时间软软地黏在墙上。', [
+      { text: '去颐和园', cost: '¥4 体力-15', effect: {money:-4, energy:-15}, next: yhyScene },
+      { text: '看书学习', cost: '上进+1', effect: {ambition:1, spirit:3}, next: nextPeriod },
+      { text: '继续躺', cost: '佛系+1', effect: {zen:1}, next: nextPeriod },
+    ]);
+    return;
+  }
+  setMedia('office');
+  say('领导', '小张，今晚加班吗？\n项目要赶。', [
+    { text: '加班', cost: '¥+80 体力-30 时间债+1', effect: {money:80, energy:-30, debt:1, ambition:1}, next: () => { S.flags.tonightOT = true; nextPeriod(); } },
+    { text: '今晚有事，不了', cost: '精神+5', effect: {spirit:5, zen:1}, next: nextPeriod },
+  ]);
+}
+
+// ============ 晚上 ============
+function eveningScene() {
+  if (S.flags.tonightOT) {
+    setMedia('office');
+    say('', '加完班，九点。\n你看着空荡荡的工位，怀疑人生。', [
+      { text: '回家 ▶', next: nextPeriod },
+    ]);
+    return;
+  }
+  setMedia('street');
+  const opts = [
+    { text: '回家睡觉', effect: {energy:5, spirit:3}, next: nextPeriod },
+    { text: '家门口便利店', next: () => storeScene() },
+  ];
+  if (S.linMet && S.linAff >= 10) {
+    opts.push({ text: '微信约林清禾去颐和园', cost: '¥4 体力-15', effect: {money:-4, energy:-15}, next: () => linDate() });
+  } else if (!S.flags.todayYhyDone) {
+    opts.push({ text: '去颐和园碰运气', cost: '¥4 体力-15', effect: {money:-4, energy:-15}, next: yhyScene });
+  }
+  if (S.luMet && S.luAff >= 12 && !S.flags.luCafeDone) {
+    opts.push({ text: '回复陆总：去 CBD 喝咖啡', cost: '形象要求', disabled: S.image < 60, effect: {energy:-10}, next: () => luCafeScene() });
+  }
+  if (S.spirit < 40) {
+    opts.push({ text: '什刹海喝一杯', cost: '¥30 精神+15', effect: {money:-30, spirit:15, hunger:-10}, next: nextPeriod });
+  }
+  say('', '下班/出门。\n北京的晚上灯火通明。\n你的钱包是空的。', opts);
+}
+
+// ============ 深夜 ============
+function nightScene() {
+  setMedia('home');
+  let txt = '回到出租屋。墙上的钟敲了十一下。\n';
+  if (S.energy < 30) txt += '你累得连澡都不想洗。';
+  else if (S.spirit > 70) txt += '今天好像还不错。';
+  else txt += '又是普通的一天。';
+  say('', txt, [
+    { text: '洗洗睡了', effect: {energy:5}, next: nextPeriod },
+    { text: '熬夜刷手机', cost: '精神+5 体力-10', effect: {spirit:5, energy:-10}, next: nextPeriod },
+  ]);
+}
+
+// ============ 颐和园 / 林清禾 ============
+function yhyScene() {
+  setMedia('yhy');
+  S.flags.todayYhyDone = true;
+  if (!S.linMet) {
+    showPortrait('lin');
+    say('???', '昆明湖边，长廊阴影里，\n一个穿白衬衫的女孩正在写生。\n风吹起她的画纸——飘到了你脚边。', [
+      { text: '捡起来还给她', next: linMeet1 },
+      { text: '装作没看见走开', cost: '文艺-1', effect: {zen:1, art:-1}, next: () => say('', '......其实她是个好看的女孩。\n可惜了。', [{text:'离开', next: nextPeriod}]) },
+    ]);
+    return;
+  }
+  if (S.linStage === 0 && S.linAff >= 5) {
+    showPortrait('lin');
+    say('林清禾', '诶？又是你。\n......你也喜欢颐和园吗？', [
+      { text: '"嗯，这里安静。"', cost: '文艺+', effect: {lin:5, art:2}, next: linChat1 },
+      { text: '"路过随便走走。"', cost: '市井+', effect: {lin:1, street:1}, next: linChat1 },
+    ]);
+    return;
+  }
+  say('', '颐和园今天人不多。\n十七孔桥的影子拉得很长。\n你一个人沿着长廊走了一圈，心里安静了一些。', [
+    { text: '继续 ▶', effect: {spirit:8, art:1}, next: nextPeriod },
+  ]);
+}
+
+function linMeet1() {
+  showPortrait('lin');
+  say('女孩', '啊，谢谢......\n（她接过画纸，耳朵有点红）\n你也来颐和园写生吗？', [
+    { text: '"不是，散散步。"', effect: {lin:2}, next: () => linMeet2('honest') },
+    { text: '"我也喜欢画画。"（撒谎）', effect: {lin:3, art:1, spirit:-2}, next: () => linMeet2('lie') },
+    { text: '"你画得真好，哪儿的学生？"', effect: {lin:4, art:1}, next: () => linMeet2('compliment') },
+  ]);
+}
+function linMeet2(type) {
+  S.linMet = true; S.linStage = 0;
+  let line = '';
+  if (type === 'honest') line = '"散步也挺好的。这里......其实我也常来，一个人。"\n（她笑了一下，把画纸卷起来）';
+  else if (type === 'lie') line = '"是吗？那我们可以交流交流。"\n（她眼睛亮了一下，但你心里有点虚）';
+  else line = '"北大中文系大三。我叫林清禾。\n你呢？"';
+  say('林清禾', line + '\n\n（你们加了微信。她说下周可能还来。）', [
+    { text: '"那再见。"', next: () => { flash('🌸 解锁 · 林清禾', 'crimson'); nextPeriod(); } },
+  ]);
+}
+function linChat1() {
+  showPortrait('lin');
+  S.linStage = 1;
+  say('林清禾', '你知道吗，长廊有一万四千多幅彩画，\n没有两幅是重复的。\n小时候我爷爷带我来过，他说每一幅都是一个故事。', [
+    { text: '"那现在的故事呢？谁讲给你听？"', cost: '文艺+', effect: {lin:5, art:3}, next: linChat2 },
+    { text: '"哇，这么牛。"', effect: {lin:1}, next: linChat2 },
+    { text: '"我不太懂这些。"', effect: {lin:2}, next: linChat2 },
+  ]);
+}
+function linChat2() {
+  say('林清禾', '（她看了你一会儿，没说话）\n......其实没什么人讲了。\n我爷爷去年走了。\n\n（湖面的风吹起她的头发。这一刻很安静。）', [
+    { text: '陪她坐一会', effect: {lin:3, spirit:10, art:2}, next: linChat3 },
+  ]);
+}
+function linChat3() {
+  say('林清禾', '......谢谢你陪我坐着。\n我下周可能还会来。\n如果你也在的话。', [
+    { text: '"我会来的。"', effect: {lin:5}, next: () => { S.linStage = 2; flash('林清禾 · 朋友', 'crimson'); nextPeriod(); }},
+  ]);
+}
+function linDate() {
+  setMedia('yhy'); showPortrait('lin');
+  S.flags.todayYhyDone = true;
+  if (S.image < 50) {
+    say('林清禾', '（她看了你一眼，欲言又止）\n......你今天看起来有点累。', [
+      { text: '"路上有点......"', effect: {lin:-2}, next: () => say('林清禾', '......你不用每次都这么硬撑。\n下次注意休息。', [{text:'走一段就回去', effect:{spirit:-5}, next: nextPeriod}]) },
+    ]);
+    return;
+  }
+  say('林清禾', '你来啦。\n今天想沿着昆明湖走一圈吗？', [
+    { text: '"好。"', next: linDate2 },
+    { text: '"我请你坐船。"', cost: '¥40', disabled: S.money < 40, effect: {money:-40, lin:10, art:2}, next: linDateBoat },
+  ]);
+}
+function linDate2() {
+  say('林清禾', '（你们沿着湖边走。\n她讲她最近读的书，你也讲了你的工作。）\n......能听一个人正经讲他的生活，挺难得的。', [
+    { text: '"和你说话也挺难得。"', cost: '精神++', effect: {lin:8, spirit:10}, next: linDateEnd },
+    { text: '"我的生活没什么好讲的。"', cost: '佛系+', effect: {lin:2, zen:1}, next: linDateEnd },
+  ]);
+}
+function linDateBoat() {
+  say('林清禾', '（昆明湖中央。她伸手碰水）\n......你知道吗，这是我今年最开心的一天。', [
+    { text: '握住她的手', cost: '关键选择', effect: {lin:15, spirit:20, art:3}, next: () => {
+      if (S.linAff >= 40 && S.linStage < 3) { S.linStage = 3; flash('林清禾 · 暧昧 💕', 'crimson'); }
+      linDateEnd();
+    }},
+    { text: '"我也是。"', effect: {lin:8, spirit:15}, next: linDateEnd },
+  ]);
+}
+function linDateEnd() {
+  say('林清禾', '（送她到地铁口）\n下次见。', [{ text: '回家 ▶', next: nextPeriod }]);
+}
+
+// ============ 便利店 / 大丽 ============
+function storeScene() {
+  setMedia('store');
+  if (!S.daliMet) {
+    showPortrait('dali');
+    say('店员', '欢迎光临～\n（红围裙女孩冲你笑了一下，眼睛亮亮的）\n要点啥？', [
+      { text: '"一袋方便面。"', cost: '¥4', effect: {money:-4, hunger:-20, dali:2}, next: () => daliMeet('cheap') },
+      { text: '"关东煮三串。"', cost: '¥9', effect: {money:-9, hunger:-30, dali:3}, next: () => daliMeet('normal') },
+      { text: '"随便看看。"', effect: {dali:1}, next: () => daliMeet('look') },
+    ]);
+    return;
+  }
+  showPortrait('dali');
+  if (S.daliStage === 0 && S.daliAff >= 5) {
+    say('大丽', '又是你。\n这个月你已经第八次来买方便面了。\n（她笑着塞给你一根火腿肠）\n送的。', [
+      { text: '"谢了。"', effect: {dali:5, street:2, spirit:5}, next: () => { S.daliStage = 1; flash('大丽 · 认识', 'crimson'); daliChat1(); }},
+      { text: '"不用，我付钱。"', effect: {dali:2}, next: daliChat1 },
+    ]);
+    return;
+  }
+  if (S.daliStage >= 1 && S.daliAff >= 15 && !S.flags.daliWalkDone) {
+    say('大丽', '今天我下夜班。\n要不要陪我走一段？\n地铁口那块儿黑。', [
+      { text: '"好。"', cost: '体力-10', effect: {dali:8, street:2, energy:-10}, next: daliWalk },
+      { text: '"我也累了。"', effect: {dali:-3}, next: nextPeriod },
+    ]);
+    return;
+  }
+  say('大丽', '今天想吃啥？', [
+    { text: '关东煮', cost: '¥9', effect: {money:-9, hunger:-30, dali:1}, next: nextPeriod },
+    { text: '泡面', cost: '¥4', effect: {money:-4, hunger:-20, cheap:1}, next: nextPeriod },
+    { text: '聊几句就走', effect: {dali:1, street:1}, next: nextPeriod },
+  ]);
+}
+function daliMeet(type) {
+  S.daliMet = true; S.daliStage = 0;
+  let line = '';
+  if (type === 'cheap') line = '"看你天天来买方便面，没对象吧。"\n（她笑得没心没肺）';
+  else if (type === 'normal') line = '"关东煮要不要加汤？多加点。"\n（她多给你舀了半勺）';
+  else line = '"哎你别站门口啊，挡客了。"\n（她推了你一把，但是笑着的）';
+  say('大丽', line + '\n\n我叫大丽。\n这破店上夜班的就我一个，常来啊。', [
+    { text: '"好。"', next: () => { flash('🌺 解锁 · 大丽', 'crimson'); nextPeriod(); }},
+  ]);
+}
+function daliChat1() {
+  say('大丽', '说真的，你看起来天天都很累。\n是不是公司不行？换一个呗。', [
+    { text: '"想换，但我没本事。"', effect: {dali:3, zen:1}, next: daliChat2 },
+    { text: '"在想了，攒钱报班学点东西。"', effect: {dali:5, ambition:2}, next: daliChat2 },
+    { text: '"凑合过吧，谁不是。"', effect: {dali:4, street:2}, next: daliChat2 },
+  ]);
+}
+function daliChat2() {
+  say('大丽', '......其实我也这样。\n来北京三年，每天就是这家店、出租屋、地铁。\n但有时候吧，能看见个把人，跟自己一样累、一样在撑，就觉得挺好。', [
+    { text: '（沉默地点头）', effect: {dali:5, spirit:8, street:1}, next: nextPeriod },
+  ]);
+}
+function daliWalk() {
+  setMedia('street'); showPortrait('dali');
+  S.flags.daliWalkDone = true;
+  say('大丽', '（她走在你旁边，没说话。\n便利店的灯远远地亮着）\n......你说我们这种人，\n是不是永远买不起这边的房子？', [
+    { text: '"可能吧。但今天我能陪你走到地铁口。"', cost: '关键选择', effect: {dali:15, spirit:15, street:3}, next: () => {
+      if (S.daliAff >= 35 && S.daliStage < 2) { S.daliStage = 2; flash('大丽 · 朋友 ❤️', 'crimson'); }
+      say('大丽', '......嗯。\n谢谢你。', [{text:'回家 ▶', next: nextPeriod}]);
+    }},
+    { text: '"会买得起的。"', effect: {dali:5, ambition:1}, next: () => say('大丽', '（她笑了笑，没说话）', [{text:'回家 ▶', next: nextPeriod}]) },
+  ]);
+}
+function maybeMeetDali() {
+  if (S.daliMet && Math.random() < 0.4) {
+    showPortrait('dali');
+    say('大丽', '哎，又见面了。\n你怎么不在公司吃饭？', [
+      { text: '"想出来透透气。"', effect: {dali:2, spirit:5}, next: nextPeriod },
+    ]);
+  } else nextPeriod();
+}
+
+// ============ 陆总线 ============
+function luMeetSubway() {
+  setMedia('subway'); showPortrait('lu');
+  say('???', '13号线挤得动弹不得。\n突然一个穿黑色西装的女人被人群挤到你跟前。\n她皱着眉，明显第一次坐地铁。\n手里还拎着一个不该出现在这里的爱马仕。', [
+    { text: '让出一点空间', cost: '体力-2', effect: {energy:-2, lu:5}, next: () => luMeet2('gentleman') },
+    { text: '装看不见', effect: {lu:0, zen:1}, next: () => luMeet2('ignore') },
+    { text: '上下打量她', cost: '形象-5', effect: {image:-5, lu:-3}, next: () => luMeet2('rude') },
+  ]);
+}
+function luMeet2(type) {
+  S.luMet = true; S.luStage = 0;
+  let line = '';
+  if (type === 'gentleman') line = '（她看了你一眼。\n眼神锐利，但很快意识到你只是好意。）\n......谢谢。\n（短促，但真心）';
+  else if (type === 'ignore') line = '（她自己稳住了。\n没看你，但你能感觉到她记住了你的脸。）';
+  else line = '（她冷冷地扫了你一眼。\n那眼神，你忽然感到自己穿的衬衫值 38 块。）';
+  say('女人', line + '\n\n（地铁到站，她和人群一起被推下了车。你看到她回头，看了你一眼，意味不明。）', [
+    { text: '继续 ▶', next: () => { flash('🖤 解锁 · 陆总', 'crimson'); nextPeriod(); }},
+  ]);
+}
+
+function luLunchEncounter() {
+  setMedia('office'); showPortrait('lu');
+  S.flags.luLunchDone = true;
+  S.luStage = Math.max(S.luStage, 1);
+  say('陆总', '......地铁那个。\n（她站在公司楼下的便利店门口，\n手里拿着一杯美式。竟然冲你笑了一下，\n虽然那个笑很短）\n你在哪家公司？', [
+    { text: '"XX 互联网，我是产品助理。"', effect: {lu:3, ambition:1}, next: luLunchTalk },
+    { text: '"......打杂的。"', cost: '佛系+', effect: {lu:1, zen:1}, next: luLunchTalk },
+    { text: '"为什么问这个？"', cost: '反问', effect: {lu:5, ambition:1}, next: luLunchTalk },
+  ]);
+}
+function luLunchTalk() {
+  say('陆总', '（她从口袋里掏出一张名片，丢给你）\n陆星澜，星澜科技。\n......那天的事，谢了。\n有空可以来 CBD 喝杯咖啡。\n（说完她转身就走，高跟鞋敲在地砖上很响）', [
+    { text: '继续 ▶', next: () => { flash('💼 陆总 · 留了名片', 'gold'); nextPeriod(); }},
+  ]);
+}
+
+function luCafeScene() {
+  setMedia('cafe'); showPortrait('lu');
+  S.flags.luCafeDone = true;
+  say('陆总', '（高层咖啡厅。\n落地窗外是北京的灯。\n她坐在你对面，腿翘起来，看着你）\n说说看，你怎么会做产品助理？\n你看起来不像。', [
+    { text: '"想入行，从基层做起。"', cost: '上进+', effect: {lu:5, ambition:2}, next: luCafe2 },
+    { text: '"......因为我没得选。"', cost: '真实', effect: {lu:3, zen:1}, next: luCafe2 },
+    { text: '"你想招人？"', cost: '反客为主', effect: {lu:8, ambition:2}, next: luCafe2 },
+  ]);
+}
+function luCafe2() {
+  say('陆总', '（她笑了，这次笑得长一些）\n有意思。\n（她把咖啡推到你面前——意大利产的某个品牌，\n一杯抵你三天饭钱）\n......我最近在看一个新项目。\n你愿不愿意，给我做一份用户调研？\n非正式的。', [
+    { text: '"愿意。报酬呢？"', cost: '务实', effect: {lu:5, ambition:3, street:1}, next: luCafe3 },
+    { text: '"愿意。当朋友帮忙。"', cost: '冒险', effect: {lu:8, ambition:2}, next: luCafe3 },
+    { text: '"我得回去想想。"', cost: '稳重', effect: {lu:3, zen:2}, next: luCafe3 },
+  ]);
+}
+function luCafe3() {
+  if (S.luAff >= 20 && S.luStage < 2) { S.luStage = 2; flash('陆总 · 被看上了', 'crimson'); }
+  say('陆总', '（她站起来，从大衣口袋里摸出一根细烟，又放回去——这里不让抽）\n下周给你一个题目。\n做得好的话——\n（她顿了一下，眼神扫过你身上的衬衫）\n我请你换件像样的衬衫。\n（说完她就走了，留下你和那杯没动的咖啡）', [
+    { text: '继续 ▶', next: nextPeriod },
+  ]);
+}
+
+// ============ 弹窗 ============
+function modal(title, html, onClose, crimson) {
+  $('modalContent').innerHTML = `<h2 ${crimson?'class="crimson"':''}>${title}</h2><p>${html}</p><button onclick="closeModal()">${onClose ? '⟲ RESTART' : 'CONTINUE'}</button>`;
+  $('modal')._cb = onClose;
+  $('modal').style.display = 'flex';
+}
+function closeModal() {
+  $('modal').style.display = 'none';
+  const cb = $('modal')._cb;
+  if (cb) cb();
+}
+function restart() { location.reload(); }
+
+// ============ 结局 ============
+function endGame() {
+  S.ended = true;
+  let title, body, crimson = false;
+  const max = Math.max(S.linAff, S.daliAff, S.luAff);
+  if (S.linAff === max && S.linAff >= 50 && S.linStage >= 3) {
+    title = '🌸 林清禾线 · 好结局';
+    body = '一个月后，她约你在十七孔桥。<br>她说想带你去见她爷爷的画。<br>"你愿意吗？"<br>"愿意。"<br><br>北京很大，但这一刻你不再孤单。';
+  } else if (S.daliAff === max && S.daliAff >= 50 && S.daliStage >= 2) {
+    title = '🌺 大丽线 · 好结局';
+    body = '一个月后，大丽辞了便利店。<br>"要回老家开个小店。"<br>"要不要一起？"<br><br>你看着这个城市的灯，又看了看她。<br>"......我考虑一下。"';
+  } else if (S.luAff === max && S.luAff >= 50 && S.luStage >= 2) {
+    title = '🖤 陆总线 · 好结局';
+    body = '一个月后，你收到一个微信。<br>"星澜科技下周开年会，<br>你来当我的男伴。"<br><br>她没说为什么。<br>但你看着衣柜里那件她送的衬衫，<br>笑了。';
+    crimson = true;
+  } else if (max >= 25) {
+    title = '💭 普通结局';
+    body = '一个月过去了。<br>你认识了一些人，错过了一些可能。<br>北京依然很大，你依然很小。<br>但你还在这儿。';
+  } else {
+    title = '🌃 孑然一身';
+    body = '一个月过去了。<br>你没攒下什么钱，也没遇见什么人。<br>但你还活着——<br>在北京。<br>这本身已经不容易。';
+  }
+  modal(title, body + `<br><br><small>金钱 ¥${S.money}　精神 ${S.spirit}<br>文艺 ${S.art}　市井 ${S.street}　上进 ${S.ambition}　佛系 ${S.zen}<br>省钱羞耻 ${S.cheapShame}　时间债 ${S.timeDebt}</small>`, restart, crimson);
+}
+
+// ============ 启动 ============
+function startGame() {
+  $('titleScreen').style.display = 'none';
+  updateStatus();
+  router();
+}
+</script>
+</body>
+</html>
